@@ -84,6 +84,23 @@ function cloneError(error: unknown, url: string, timeoutMs: number): Error {
   if (err.code === 'ENOENT') return new Error('git no está instalado o no está en el PATH');
   if (err.killed) return new Error(`git clone agotó el tiempo de espera tras ${Math.round(timeoutMs / 1000)} s`);
   const detail = (err.stderr ?? err.stdout ?? err.message ?? '').trim().split('\n').slice(-1)[0];
+  const lower = detail.toLowerCase();
+  // Translate common git errors to friendly Spanish messages
+  if (lower.includes('repository not found') || lower.includes('not found')) {
+    return new Error(`Repositorio inexistente o no accesible: ${url}`);
+  }
+  if (lower.includes('could not read username') || lower.includes('authentication failed')) {
+    return new Error(`Repositorio privado: se necesitan credenciales para acceder a ${url}`);
+  }
+  if (lower.includes('permission denied') || lower.includes('could not read')) {
+    return new Error(`Sin permisos de acceso al repositorio: ${url}`);
+  }
+  if (lower.includes('could not resolve host') || lower.includes('unable to access')) {
+    return new Error(`No se pudo resolver el dominio del repositorio: ${url}`);
+  }
+  if (lower.includes('invalid')) {
+    return new Error(`URL de repositorio inválida: ${url}`);
+  }
   return new Error(`git clone falló para ${url}${detail ? `: ${detail}` : ''}`);
 }
 

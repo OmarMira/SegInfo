@@ -20,6 +20,8 @@ export type ModuleRunner = (
 
 /** What the modules actually observed, for the provenance block. */
 export interface ObservedCoverage {
+  /** Modules enabled for this run, in report order (used by the dashboard). */
+  modules?: ModuleId[];
   /** History coverage reported by leakscan, when that module ran. */
   history?: HistoryCoverage;
   /** Manifests the SCA module read, relative to the scan root. */
@@ -130,7 +132,7 @@ export async function runOrchestrator(
     options.config ?? loadConfig({ cwd, searchDir: absTarget, configPath: options.configPath });
 
   const enabled = config.modules;
-  const observed: ObservedCoverage = {};
+  const observed: ObservedCoverage = { modules: [...enabled] };
   const runners = realRunners(observed);
   const settled = await Promise.allSettled(
     enabled.map(async (id) => {

@@ -24,6 +24,8 @@ import { cloneRepository, type CloneImpl } from './repo.js';
 import { buildProvenance, readGitState, type Provenance } from './provenance.js';
 import type { Finding } from '../report/sarif.js';
 import { NothingToScanError } from '../util/errors.js';
+import { buildDashboard, type Dashboard } from '../report/dashboard.js';
+import { buildReportCsv, buildReportJson } from '../report/standalone.js';
 import { UI_HTML } from './ui.js';
 
 export const SCAN_MODES = ['all', 'leakscan', 'sca', 'iac', 'sast', 'web', 'repo'] as const;
@@ -50,6 +52,9 @@ export interface RunningServer {
   url: string;
   close: () => Promise<void>;
 }
+
+/** Último resultado de escaneo guardado en memoria (para los reportes). */
+var lastScanResult: ScanResponse | null = null;
 
 export interface ScanRequest {
   mode?: ScanMode;
@@ -93,6 +98,8 @@ export interface ScanResponse {
   sca?: ScaView;
   /** Where the scanned code came from and what was actually covered. */
   provenance: Provenance;
+  /** Severity dashboard with percentages and module health. */
+  dashboard: Dashboard;
 }
 
 function serializeTriage(result: TriageResult): TriageView {
@@ -302,6 +309,11 @@ function buildResponse(input: ResponseInput): ScanResponse {
     triage: input.triage,
     ...(input.scaRan ? { sca: buildScaView(input.findings) } : {}),
     provenance: input.provenance,
+    dashboard: buildDashboard({
+      findings: input.findings,
+      skipped: input.skipped,
+      failures: input.failures,
+    }),
   };
 }
 
@@ -399,6 +411,16 @@ async function executeScan(request: ScanRequest, options: ServerOptions): Promis
         });
       } finally {
         handle.cleanup();
+      }
+    }
+
+    // Validate local target path exists for non-URL modes
+    if (target && !target.startsWith('http://') && !target.startsWith('https://')) {
+      const resolved = path.resolve(cwd, target);
+      try {
+        fs.statSync(resolved);
+      } catch {
+        throw new HttpError(404, `Carpeta inexistente: ${target}`);
       }
     }
 
@@ -597,7 +619,33 @@ export function createScanServer(options: ServerOptions = {}): http.Server {
         const body = await readJsonBody(req);
         const scanRequest = parseScanRequest(body);
         const result = await executeScan(scanRequest, options);
+        lastScanResult = result;
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (url.pathname === '/api/report-csv') {
+        if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        if (!lastScanResult) throw new HttpError(404, 'No hay resultado de escaneo previo');
+        const csv = buildReportCsv(lastScanResult);
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Length': Buffer.byteLength(csv),
+          'Content-Disposition': 'attachment; filename="seginfo-informe.csv"',
+        });
+        res.end(csv);
+        return;
+      }
+
+      if (url.pathname === '/api/report-json') {
+        if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
+        if (!lastScanResult) throw new HttpError(404, 'No hay resultado de escaneo previo');
+        const json = buildReportJson(lastScanResult);
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': Buffer.byteLength(json),
+        });
+        res.end(json);
         return;
       }
 

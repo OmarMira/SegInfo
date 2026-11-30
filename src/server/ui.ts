@@ -171,6 +171,69 @@ export const UI_HTML = `<!doctype html>
     color: var(--text);
   }
   .tip .tip-foot { margin-top: 8px; color: var(--muted); font-size: 12px; }
+  .dashboard {
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin: 18px 0;
+  }
+  .dashboard[hidden] { display: none; }
+  .dashboard h2 { margin: 0 0 14px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .severity-bars { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+  .severity-row { display: grid; grid-template-columns: 100px 1fr 96px; gap: 10px; align-items: center; font-size: 13px; }
+  .severity-label { color: var(--muted); text-align: right; }
+  .severity-bar-bg { background: #0a1124; border: 1px solid var(--border); border-radius: 6px; height: 20px; overflow: hidden; }
+  .severity-bar-fill { height: 100%; border-radius: 5px; transition: width 0.4s ease; min-width: 0; }
+  .severity-bar-fill.critical { background: linear-gradient(90deg, #ff2d55, #ff5c7a); }
+  .severity-bar-fill.high { background: linear-gradient(90deg, #ff6b35, #ff9f43); }
+  .severity-bar-fill.medium { background: linear-gradient(90deg, #ffb020, #ffd166); }
+  .severity-bar-fill.low { background: linear-gradient(90deg, #4cc9f0, #7bdff2); }
+  .severity-bar-fill.info { background: linear-gradient(90deg, #6c7a9c, #93a0bd); }
+  .severity-count { color: var(--text); font-weight: 600; text-align: right; }
+  .severity-row.dimmed { opacity: 0.25; }
+  .severity-row.dimmed .severity-label,
+  .severity-row.dimmed .severity-count { color: var(--muted); }
+  .module-health { display: flex; flex-wrap: wrap; gap: 8px; }
+  .module-chip { display: inline-flex; align-items: center; gap: 6px; background: #0a1124; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; }
+  .module-chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .module-chip.clean .dot { background: var(--ok); }
+  .module-chip.findings .dot { background: var(--warning); }
+  .module-chip.skipped .dot { background: var(--muted); }
+  .module-chip.failed .dot { background: var(--error); }
+  .dashboard-note { margin-top: 12px; padding: 8px 12px; background: rgba(91,140,255,0.08); border: 1px solid rgba(91,140,255,0.2); border-radius: 8px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .dashboard-filters { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .dashboard-filter { 
+    display: inline-block; 
+    padding: 6px 14px; 
+    border: 1px solid var(--border); 
+    border-radius: 20px; 
+    cursor: pointer; 
+    font-size: 12px; 
+    color: var(--muted); 
+    background: #0a1124;
+    transition: all 0.2s ease;
+    user-select: none;
+    outline: none;
+  }
+  .dashboard-filter:hover { 
+    background: rgba(91,140,255,0.15); 
+    color: var(--text); 
+    border-color: rgba(91,140,255,0.4); 
+  }
+  .dashboard-filter.active { 
+    background: rgba(91,140,255,0.25); 
+    color: var(--text); 
+    border-color: var(--accent); 
+    font-weight: 600; 
+  }
+  .dashboard-filter:focus-visible {
+    box-shadow: 0 0 0 2px rgba(91,140,255,0.5);
+  }
+  .dashboard-filter-high.active { background: rgba(255,43,85,0.3); border-color: #ff2d55; }
+  .dashboard-filter-medium.active { background: rgba(255,176,32,0.3); border-color: #ffb020; }
+  .dashboard-filter-low.active { background: rgba(76,201,240,0.3); border-color: #4cc9f0; }
+  .dashboard-filter-all.active { background: rgba(91,140,255,0.3); border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -213,8 +276,26 @@ export const UI_HTML = `<!doctype html>
 
   <div id="status" role="status" aria-live="polite"></div>
   <div class="summary" id="summary"></div>
+  <div id="dashboard-container" class="dashboard" hidden>
+    <h2>Dashboard de severidad</h2>
+    <div class="dashboard-filters">
+      <span class="dashboard-filter dashboard-filter-high" role="button" aria-pressed="false" tabindex="0">Alto</span>
+      <span class="dashboard-filter dashboard-filter-medium" role="button" aria-pressed="false" tabindex="0">Medio</span>
+      <span class="dashboard-filter dashboard-filter-low" role="button" aria-pressed="false" tabindex="0">Bajo</span>
+      <span class="dashboard-filter dashboard-filter-all" role="button" aria-pressed="true" tabindex="0">Mostrar todos</span>
+    </div>
+    <div id="severity-bars" class="severity-bars"></div>
+    <div id="module-health" class="module-health"></div>
+    <div id="dashboard-note" class="dashboard-note"></div>
+  </div>
   <p class="results-hint" id="results-hint" hidden>Pasa el cursor sobre un hallazgo (o enfócalo con Tab) para ver por qué se marcó.</p>
   <div id="results"></div>
+
+  <div id="report-actions" class="actions" hidden>
+    <button id="print-report" class="secondary" type="button">Imprimir</button>
+    <button id="export-csv" class="secondary" type="button">Exportar CSV</button>
+    <button id="export-json" class="secondary" type="button">Exportar JSON</button>
+  </div>
 </main>
 
 <div id="tip" class="tip" hidden></div>
@@ -249,6 +330,31 @@ export const UI_HTML = `<!doctype html>
   var tableHint = document.getElementById('results-hint');
   var tip = document.getElementById('tip');
   var scanController = null;
+  var currentFilter = null; // null = todos, 'high', 'medium', 'low'
+  var lastScanData = null; // store full scan data for re-rendering
+
+  function updateFilterUI() {
+    var filterHigh = document.querySelector('.dashboard-filter-high');
+    var filterMedium = document.querySelector('.dashboard-filter-medium');
+    var filterLow = document.querySelector('.dashboard-filter-low');
+    var filterAll = document.querySelector('.dashboard-filter-all');
+    if (!filterHigh || !filterMedium || !filterLow || !filterAll) return;
+
+    var isHigh = currentFilter === 'high';
+    var isMedium = currentFilter === 'medium';
+    var isLow = currentFilter === 'low';
+    var isAll = currentFilter === null;
+
+    filterHigh.setAttribute('aria-pressed', isHigh);
+    filterMedium.setAttribute('aria-pressed', isMedium);
+    filterLow.setAttribute('aria-pressed', isLow);
+    filterAll.setAttribute('aria-pressed', isAll);
+
+    filterHigh.classList.toggle('active', isHigh);
+    filterMedium.classList.toggle('active', isMedium);
+    filterLow.classList.toggle('active', isLow);
+    filterAll.classList.toggle('active', isAll);
+  }
 
   var HINTS = {
     all: 'Carpeta a escanear. Déjalo vacío para escanear la carpeta de trabajo del servidor.',
@@ -368,6 +474,8 @@ export const UI_HTML = `<!doctype html>
     syncBrowseVisibility();
     summary.textContent = '';
     results.textContent = '';
+    document.getElementById('dashboard-container').hidden = true;
+    document.getElementById('report-actions').hidden = true;
     tableHint.hidden = true;
     setStatus('', false);
     hideTip();
@@ -417,6 +525,125 @@ export const UI_HTML = `<!doctype html>
       chip.appendChild(el('b', '', pair[1]));
       summary.appendChild(chip);
     });
+  }
+
+  function renderDashboard(data) {
+    var container = document.getElementById('dashboard-container');
+    var bars = document.getElementById('severity-bars');
+    var mods = document.getElementById('module-health');
+    var note = document.getElementById('dashboard-note');
+    var dashboard = data.dashboard;
+
+    if (!dashboard) { container.hidden = true; return; }
+    container.hidden = false;
+    bars.textContent = '';
+    mods.textContent = '';
+
+    // Store scan data for filter re-rendering
+    lastScanData = data;
+
+    // Filter UI elements (global scope)
+    var filterHigh = document.querySelector('.dashboard-filter-high');
+    var filterMedium = document.querySelector('.dashboard-filter-medium');
+    var filterLow = document.querySelector('.dashboard-filter-low');
+    var filterAll = document.querySelector('.dashboard-filter-all');
+
+    updateFilterUI();
+
+    bars.textContent = '';
+    mods.textContent = '';
+    var total = dashboard.totalFindings;
+    dashboard.severity.forEach(function (slice) {
+      if (slice.count === 0) return;
+      var row = el('div', 'severity-row');
+      // Dim bars that don't match current filter
+      if (currentFilter !== null && slice.key !== currentFilter) {
+        row.classList.add('dimmed');
+      }
+      row.appendChild(el('span', 'severity-label', slice.label));
+      var bg = el('div', 'severity-bar-bg');
+      var fill = el('div', 'severity-bar-fill ' + slice.key);
+      fill.style.width = (total > 0 ? (slice.count / total) * 100 : 0) + '%';
+      bg.appendChild(fill);
+      row.appendChild(bg);
+      row.appendChild(el('span', 'severity-count', slice.count + ' (' + slice.percent + '%)'));
+      bars.appendChild(row);
+    });
+    if (bars.textContent === '') {
+      bars.appendChild(el('div', 'severity-row', 'Sin hallazgos.'));
+    }
+
+    // Attach filter click listeners (only once per render, avoid duplicates)
+    var filters = [filterHigh, filterMedium, filterLow, filterAll];
+    filters.forEach(function (fl) {
+      fl.removeEventListener('click', onFilterClick);
+      fl.removeEventListener('keydown', onFilterKey);
+      fl.addEventListener('click', onFilterClick);
+      fl.addEventListener('keydown', onFilterKey);
+    });
+
+    function onFilterClick(event) {
+      if (event.currentTarget === filterAll) {
+        currentFilter = null;
+      } else if (event.currentTarget === filterHigh) {
+        currentFilter = 'high';
+      } else if (event.currentTarget === filterMedium) {
+        currentFilter = 'medium';
+      } else if (event.currentTarget === filterLow) {
+        currentFilter = 'low';
+      }
+      updateFilterUI();
+      // Re-render findings table with new filter
+      rerenderTableWithFilter();
+    }
+
+    function onFilterKey(event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onFilterClick(event);
+      }
+    }
+
+    function rerenderTableWithFilter() {
+      if (!lastScanData) return;
+      // Re-render dashboard bars with new filter
+      renderDashboard(lastScanData);
+      var groups = lastScanData.triage ? lastScanData.triage.groups : [];
+      var otherGroups = groups.filter(function (group) {
+        return !group.ruleId || group.ruleId.indexOf('sca/') !== 0;
+      });
+      // Clear existing table
+      results.textContent = '';
+      // Re-render notices
+      renderNotices(lastScanData);
+      // Re-render provenance
+      renderProvenance(lastScanData.provenance);
+      // Re-render SCA
+      renderSca(lastScanData.sca);
+      // Re-render groups (this will apply the currentFilter)
+      if (otherGroups.length > 0) {
+        renderGroups(otherGroups);
+        tableHint.hidden = false;
+      } else if (!lastScanData.sca) {
+        results.appendChild(el('div', 'empty', 'No se encontraron hallazgos en este objetivo.'));
+      }
+    }
+
+    // Attach filter click listeners
+    var filters = [filterHigh, filterMedium, filterLow, filterAll];
+    filters.forEach(function (fl) {
+      fl.removeEventListener('click', onFilterClick);
+      fl.removeEventListener('keydown', onFilterKey);
+      fl.addEventListener('click', onFilterClick);
+      fl.addEventListener('keydown', onFilterKey);
+    });
+    (dashboard.modules || []).forEach(function (m) {
+      var chip = el('div', 'module-chip ' + m.status);
+      chip.appendChild(el('span', 'dot'));
+      chip.appendChild(document.createTextNode(m.module + (m.findings > 0 ? ' (' + m.findings + ')' : '')));
+      mods.appendChild(chip);
+    });
+    if (dashboard.note) note.textContent = dashboard.note;
   }
 
   function renderNotices(data) {
@@ -537,7 +764,22 @@ export const UI_HTML = `<!doctype html>
     table.appendChild(thead);
     var tbody = el('tbody');
 
+    // Helper: map SCA level to filter key
+    function scaLevelToFilterKey(level) {
+      if (level === 'error') return 'high';
+      if (level === 'warning') return 'medium';
+      if (level === 'note') return 'low';
+      return null; // 'none' or unknown - not filterable
+    }
+
     sca.packages.forEach(function (pkg) {
+      // Apply filter: skip packages that don't match currentFilter
+      if (currentFilter !== null) {
+        var pkgFilterKey = scaLevelToFilterKey(pkg.level || 'none');
+        if (pkgFilterKey !== currentFilter) {
+          return; // Skip this package
+        }
+      }
       var row = el('tr');
       var pkgCell = row.appendChild(el('td'));
       pkgCell.appendChild(el('span', 'pkg-name', pkg.name + '@' + pkg.version));
@@ -601,7 +843,12 @@ export const UI_HTML = `<!doctype html>
     });
 
     table.appendChild(tbody);
-    results.appendChild(table);
+    // If filter resulted in empty table, show message instead
+    if (tbody.children.length === 0 && currentFilter !== null) {
+      results.appendChild(el('div', 'notice', 'No hay dependencias vulnerables de esta severidad en el filtro actual.'));
+    } else {
+      results.appendChild(table);
+    }
   }
 
   function hideTip() {
@@ -682,7 +929,21 @@ export const UI_HTML = `<!doctype html>
 
     var tbody = el('tbody');
     groups.forEach(function (group) {
+      // Determine severity key
+      var severityKey;
+      if (group.bucket === 'confirmed' || group.bucket === 'review') {
+        severityKey = 'high';
+      } else if (group.bucket === 'likely-example') {
+        severityKey = 'medium';
+      } else {
+        severityKey = 'low';
+      }
+      // Apply filter: only show groups matching currentFilter
+      if (currentFilter !== null && severityKey !== currentFilter) {
+        return; // Skip this group (don't add to tbody)
+      }
       var row = el('tr');
+      row.setAttribute('data-severity', severityKey);
       row.appendChild(el('td')).appendChild(
         el('span', 'badge ' + group.bucket, BUCKET_LABELS[group.bucket] || group.bucket),
       );
@@ -737,7 +998,12 @@ export const UI_HTML = `<!doctype html>
       tbody.appendChild(detailsRow);
     });
     table.appendChild(tbody);
-    results.appendChild(table);
+    // If filter resulted in empty table, show message instead
+    if (tbody.children.length === 0 && currentFilter !== null) {
+      results.appendChild(el('div', 'notice', 'No hay hallazgos de esta severidad en la tabla de triaje. Los hallazgos SCA se muestran en la tabla de dependencias.'));
+    } else {
+      results.appendChild(table);
+    }
   }
 
   form.addEventListener('submit', function (event) {
@@ -757,6 +1023,8 @@ export const UI_HTML = `<!doctype html>
     runButton.disabled = true;
     summary.textContent = '';
     results.textContent = '';
+    document.getElementById('dashboard-container').hidden = true;
+    document.getElementById('report-actions').hidden = true;
     tableHint.hidden = true;
     hideTip();
     if (scanController) scanController.abort();
@@ -782,9 +1050,14 @@ export const UI_HTML = `<!doctype html>
           return !group.ruleId || group.ruleId.indexOf('sca/') !== 0;
         });
         renderSummary(data);
+        renderDashboard(data);
         renderNotices(data);
         renderProvenance(data.provenance);
         renderSca(data.sca);
+        // Reset filter when starting a new scan
+        currentFilter = null;
+        updateFilterUI();
+
         if (otherGroups.length > 0) {
           renderGroups(otherGroups);
           tableHint.hidden = false;
@@ -792,6 +1065,7 @@ export const UI_HTML = `<!doctype html>
           results.appendChild(el('div', 'empty', 'No se encontraron hallazgos en este objetivo.'));
         }
         setStatus('Escaneado ' + data.target + ' en ' + data.elapsedMs + ' ms', false);
+        document.getElementById('report-actions').hidden = false;
       })
       .catch(function (error) {
         if (error && error.name === 'AbortError') return;
@@ -800,7 +1074,44 @@ export const UI_HTML = `<!doctype html>
       })
       .then(function () {
         runButton.disabled = false;
+        scanController = null;
       });
+  });
+
+  function downloadText(filename, content, mime) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  document.getElementById('print-report').addEventListener('click', function () {
+    window.print();
+  });
+
+  document.getElementById('export-csv').addEventListener('click', function () {
+    fetch('/api/report-csv')
+      .then(function (r) {
+        if (!r.ok) throw new Error('Error ' + r.status);
+        return r.text();
+      })
+      .then(function (t) { downloadText('seginfo-informe.csv', t, 'text/csv;charset=utf-8'); })
+      .catch(function (e) { setStatus(e.message, true); });
+  });
+
+  document.getElementById('export-json').addEventListener('click', function () {
+    fetch('/api/report-json')
+      .then(function (r) {
+        if (!r.ok) throw new Error('Error ' + r.status);
+        return r.text();
+      })
+      .then(function (t) { downloadText('seginfo-informe.json', t, 'application/json;charset=utf-8'); })
+      .catch(function (e) { setStatus(e.message, true); });
   });
 })();
 </script>

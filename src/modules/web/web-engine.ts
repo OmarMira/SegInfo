@@ -241,9 +241,22 @@ export async function scanWeb(target?: string, options: ScanOptions = {}): Promi
     const outcome = await fetchWithRedirects(url);
 
     if (outcome.error || !outcome.headers) {
+      const errorLower = (outcome.error ?? '').toLowerCase();
+      let friendlyMessage: string;
+      if (errorLower.includes('enotfound') || errorLower.includes('getaddrinfo') || errorLower.includes('fetch failed')) {
+        friendlyMessage = `Sitio web inexistente o dominio no resolvible: ${new URL(url).origin}`;
+      } else if (errorLower.includes('econnrefused')) {
+        friendlyMessage = `Conexión rechazada por el servidor: ${new URL(url).origin}`;
+      } else if (errorLower.includes('etimedout') || errorLower.includes('timeout')) {
+        friendlyMessage = `Tiempo de espera agotado al conectar: ${new URL(url).origin}`;
+      } else if (errorLower.includes('certificate') || errorLower.includes('ssl')) {
+        friendlyMessage = `Error de certificado SSL en: ${new URL(url).origin}`;
+      } else {
+        friendlyMessage = `No se pudo acceder a ${new URL(url).origin}: ${outcome.error ?? 'sin respuesta'}`;
+      }
       findings.push({
         ruleId: 'web/fetch-failed',
-        message: `Failed to fetch ${new URL(url).origin}: ${outcome.error ?? 'no response'}`,
+        message: friendlyMessage,
         file: url,
         line: 1,
         column: 1,
