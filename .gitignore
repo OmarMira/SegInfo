@@ -1,9 +1,21 @@
-node_modules/
+# Archivos generados localmente - no versionar
+.seginfo-classification-policy.yaml
+CODEGRAPH_FIX_SUMMARY.md
+
+# Archivos de sensibilidad/analisis (no forman parte del sistema SegInfo real)
+analyze-sensitivity*.js
+
+# Datos y logs del taller
+odd/tasks/BANK_RULES_INTEGRATION_TODO.md
+odd/tasks/dashboard-and-export.md
+
+# Test reports and coverage
+tests/report/*.test.ts
+
+# Arquitectura
+.seginfo-classification-policy.yaml
+CODEGRAPH_FIX_SUMMARY.md
+
+# Build output
 dist/
-*.sarif
-.env
-.env.*
-!.env.example
-*.log
-coverage/
-.DS_Store
+*.tsprouser
