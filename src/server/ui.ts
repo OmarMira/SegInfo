@@ -202,6 +202,42 @@ export const UI_HTML = `<!doctype html>
   .module-chip.skipped .dot { background: var(--muted); }
   .module-chip.failed .dot { background: var(--error); }
   .dashboard-note { margin-top: 12px; padding: 8px 12px; background: rgba(91,140,255,0.08); border: 1px solid rgba(91,140,255,0.2); border-radius: 8px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .spinner-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+  }
+  .spinner-container.active {
+    opacity: 1;
+    visibility: visible;
+  }
+  .spinner {
+    width: 50px;
+    height: 50px;
+    border: 4px solid var(--muted);
+    border-top: 4px solid var(--primary);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  .spinner-text {
+    margin-left: 20px;
+    color: var(--text);
+    font-size: 14px;
+    white-space: nowrap;
+  }
   .dashboard-filters { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .dashboard-filter { 
     display: inline-block; 
@@ -273,6 +309,11 @@ export const UI_HTML = `<!doctype html>
       <p class="hint" id="hint">Carpeta a escanear. Déjalo vacío para escanear la carpeta de trabajo del servidor.</p>
     </form>
   </section>
+
+  <div class="spinner-container" id="spinner-container">
+    <div class="spinner"></div>
+    <span class="spinner-text">Analizando...</span>
+  </div>
 
   <div id="status" role="status" aria-live="polite"></div>
   <div class="summary" id="summary"></div>
@@ -1020,17 +1061,18 @@ export const UI_HTML = `<!doctype html>
       return;
     }
 
-    runButton.disabled = true;
-    summary.textContent = '';
-    results.textContent = '';
+    // Show spinner and hide previous results
+    document.getElementById('spinner-container').classList.add('active');
     document.getElementById('dashboard-container').hidden = true;
     document.getElementById('report-actions').hidden = true;
+    summary.textContent = '';
+    results.textContent = '';
     tableHint.hidden = true;
     hideTip();
     if (scanController) scanController.abort();
     var controller = new AbortController();
     scanController = controller;
-    setStatus('Escaneando' + (target ? ': ' + target : ' la carpeta de trabajo') + '…', false);
+    runButton.disabled = true;
 
     fetch('/api/scan', {
       method: 'POST',
@@ -1045,6 +1087,14 @@ export const UI_HTML = `<!doctype html>
         if (scanController !== controller) return;
         if (!result.ok) throw new Error(result.body && result.body.error ? result.body.error : 'El escaneo falló');
         var data = result.body;
+        // Hide spinner and show results
+        document.getElementById('spinner-container').classList.remove('active');
+        document.getElementById('dashboard-container').hidden = false;
+        document.getElementById('report-actions').hidden = false;
+        summary.textContent = '';
+        results.textContent = '';
+        tableHint.hidden = false;
+        // ... rest of existing code continues below
         var groups = data.triage ? data.triage.groups : [];
         var otherGroups = groups.filter(function (group) {
           return !group.ruleId || group.ruleId.indexOf('sca/') !== 0;
@@ -1070,6 +1120,7 @@ export const UI_HTML = `<!doctype html>
       .catch(function (error) {
         if (error && error.name === 'AbortError') return;
         if (scanController !== controller) return;
+        document.getElementById('spinner-container').classList.remove('active');
         setStatus(error && error.message ? error.message : String(error), true);
       })
       .then(function () {
